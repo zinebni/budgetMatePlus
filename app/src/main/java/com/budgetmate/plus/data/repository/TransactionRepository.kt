@@ -21,8 +21,15 @@ class TransactionRepository @Inject constructor(
     private val categoryDao: CategoryDao
 ) {
     suspend fun insert(t: TransactionEntity) = transactionDao.insert(t)
+    suspend fun update(t: TransactionEntity) = transactionDao.update(t)
     suspend fun delete(t: TransactionEntity) = transactionDao.delete(t)
-    suspend fun deleteAllByCategory(catId: Int) = transactionDao.deleteAllByCategory(catId)
+    
+    suspend fun getById(id: Int): Transaction? {
+        val entity = transactionDao.getById(id) ?: return null
+        val categories = categoryDao.getAllSync() // Need to add this to CategoryDao
+        val catMap = categories.associateBy { it.id }
+        return entity.toDomain(catMap)
+    }
 
     fun getAll(): Flow<List<Transaction>> = 
         combine(transactionDao.getAll(), categoryDao.getAll()) { list, cats ->
@@ -30,8 +37,16 @@ class TransactionRepository @Inject constructor(
             list.map { it.toDomain(catMap) }
         }.flowOn(Dispatchers.IO)
 
-    fun getByMonth(monthYear: String): Flow<List<Transaction>> =
-        combine(transactionDao.getByMonth(monthYear), categoryDao.getAll()) { list, cats ->
+    fun search(query: String): Flow<List<Transaction>> =
+        combine(transactionDao.searchTransactions(query), categoryDao.getAll()) { list, cats ->
+            val catMap = cats.associateBy { it.id }
+            list.map { it.toDomain(catMap) }
+        }.flowOn(Dispatchers.IO)
+
+    fun getCount(): Flow<Int> = transactionDao.getCount().flowOn(Dispatchers.IO)
+
+    fun getRecent(limit: Int): Flow<List<Transaction>> =
+        combine(transactionDao.getRecent(limit), categoryDao.getAll()) { list, cats ->
             val catMap = cats.associateBy { it.id }
             list.map { it.toDomain(catMap) }
         }.flowOn(Dispatchers.IO)
@@ -42,8 +57,8 @@ class TransactionRepository @Inject constructor(
             list.map { it.toDomain(catMap) }
         }.flowOn(Dispatchers.IO)
 
-    fun getRecent(limit: Int): Flow<List<Transaction>> =
-        combine(transactionDao.getRecent(limit), categoryDao.getAll()) { list, cats ->
+    fun getByMonth(monthYear: String): Flow<List<Transaction>> =
+        combine(transactionDao.getByMonth(monthYear), categoryDao.getAll()) { list, cats ->
             val catMap = cats.associateBy { it.id }
             list.map { it.toDomain(catMap) }
         }.flowOn(Dispatchers.IO)

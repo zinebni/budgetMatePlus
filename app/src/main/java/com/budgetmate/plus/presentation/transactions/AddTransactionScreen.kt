@@ -1,17 +1,20 @@
 // presentation/transactions/AddTransactionScreen.kt
 package com.budgetmate.plus.presentation.transactions
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -23,26 +26,49 @@ import com.budgetmate.plus.ui.theme.*
 @Composable
 fun AddTransactionScreen(
     navController: NavController,
+    transactionId: Int = -1,
     vm: TransactionViewModel = hiltViewModel(),
     catVm: CategoryViewModel = hiltViewModel()
 ) {
+    val context = LocalContext.current
     val categories by catVm.categories.collectAsState()
+    
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var type by remember { mutableStateOf("EXPENSE") }
-    var selectedCatId by remember { mutableIntStateOf(categories.firstOrNull()?.id ?: 1) }
+    var selectedCatId by remember { mutableIntStateOf(1) }
     var note by remember { mutableStateOf("") }
+    var date by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    
     var catMenuExpanded by remember { mutableStateOf(false) }
+    val isEditMode = transactionId != -1
+
+    LaunchedEffect(transactionId, categories) {
+        if (isEditMode) {
+            val tx = vm.getTransactionById(transactionId)
+            tx?.let {
+                title = it.title
+                amount = it.amount.toString()
+                type = it.type.name
+                selectedCatId = it.categoryId
+                note = it.note
+                date = it.date
+            }
+        } else if (categories.isNotEmpty()) {
+            selectedCatId = categories.first().id
+        }
+    }
+
     val selectedCat = categories.find { it.id == selectedCatId }
 
     Scaffold(
         containerColor = BackgroundDark,
         topBar = {
             TopAppBar(
-                title = { Text("Nouvelle opération", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(if (isEditMode) "Modifier l'opération" else "Nouvelle opération", color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Filled.ArrowBack, null, tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = SurfaceDark)
@@ -96,11 +122,13 @@ fun AddTransactionScreen(
                     modifier = Modifier.fillMaxWidth().menuAnchor(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Purple,
-                        focusedLabelColor = Purple,
                         unfocusedBorderColor = TextSecondary.copy(0.5f),
+                        focusedLabelColor = Purple,
                         unfocusedLabelColor = TextSecondary,
                         focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent
                     )
                 )
                 ExposedDropdownMenu(
@@ -123,7 +151,16 @@ fun AddTransactionScreen(
                 onClick = {
                     val amt = amount.replace(",", ".").toDoubleOrNull() ?: return@Button
                     if (title.isNotBlank() && amt > 0) {
-                        vm.addTransaction(title, amt, type, selectedCatId, note)
+                        vm.addOrUpdateTransaction(
+                            id = if (isEditMode) transactionId else 0,
+                            title = title,
+                            amount = amt,
+                            type = type,
+                            categoryId = selectedCatId,
+                            date = date,
+                            note = note
+                        )
+                        Toast.makeText(context, if (isEditMode) "Transaction mise à jour !" else "Transaction ajoutée !", Toast.LENGTH_SHORT).show()
                         navController.popBackStack()
                     }
                 },
@@ -133,7 +170,7 @@ fun AddTransactionScreen(
             ) {
                 Icon(Icons.Filled.Check, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Enregistrer", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
+                Text(if (isEditMode) "Mettre à jour" else "Enregistrer", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
@@ -155,12 +192,14 @@ fun BudgetTextField(
         shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = Purple,
-            focusedLabelColor = Purple,
             unfocusedBorderColor = TextSecondary.copy(0.5f),
+            focusedLabelColor = Purple,
             unfocusedLabelColor = TextSecondary,
             focusedTextColor = Color.White,
             unfocusedTextColor = Color.White,
-            cursorColor = Purple
+            cursorColor = Purple,
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent
         )
     )
 }

@@ -15,6 +15,9 @@ data class DashboardUiState(
     val totalIncome: Double = 0.0,
     val totalExpenses: Double = 0.0,
     val balance: Double = 0.0,
+    val transactionCount: Int = 0,
+    val savingsGoalCount: Int = 0,
+    val totalSaved: Double = 0.0,
     val recentTransactions: List<Transaction> = emptyList(),
     val topExpenses: List<Transaction> = emptyList(),
     val expensesByCategory: Map<String, Double> = emptyMap(),
@@ -23,9 +26,10 @@ data class DashboardUiState(
 
 @HiltViewModel
 class DashboardViewModel @Inject constructor(
-    transactionRepo: TransactionRepository,
-    budgetRepo: BudgetRepository,
-    categoryRepo: CategoryRepository
+    private val transactionRepo: TransactionRepository,
+    private val budgetRepo: BudgetRepository,
+    private val categoryRepo: CategoryRepository,
+    private val savingsRepo: SavingsGoalRepository
 ) : ViewModel() {
 
     private val currentMonth = SimpleDateFormat("MM-yyyy", Locale.getDefault()).format(Date())
@@ -35,16 +39,31 @@ class DashboardViewModel @Inject constructor(
         transactionRepo.getTotalExpenses(),
         transactionRepo.getRecent(5),
         transactionRepo.getTopExpenses(3),
-        transactionRepo.getAll()
-    ) { income, expenses, recent, top, all ->
+        transactionRepo.getAll(),
+        transactionRepo.getCount(),
+        savingsRepo.getAll()
+    ) { args ->
+        val income = args[0] as Double
+        val expenses = args[1] as Double
+        val recent = args[2] as List<Transaction>
+        val top = args[3] as List<Transaction>
+        val all = args[4] as List<Transaction>
+        val count = args[5] as Int
+        val savings = args[6] as List<SavingsGoal>
+
         val byCategory = all.filter { it.type == TransactionType.EXPENSE }
             .groupBy { it.categoryName }
             .mapValues { entry -> entry.value.sumOf { it.amount } }
+        
+        val totalSaved = savings.sumOf { it.savedAmount }
 
         DashboardUiState(
             totalIncome = income,
             totalExpenses = expenses,
             balance = income - expenses,
+            transactionCount = count,
+            savingsGoalCount = savings.size,
+            totalSaved = totalSaved,
             recentTransactions = recent,
             topExpenses = top,
             expensesByCategory = byCategory
